@@ -8,12 +8,15 @@
     </header>
 
     <!-- Abas -->
-    <div class="tab-bar">
+    <div class="tab-bar three-tabs">
       <button type="button" class="tab-btn" :class="{ active: tab === 'community' }" @click="tab = 'community'">
-        Preços da Região
+        Preços
       </button>
       <button type="button" class="tab-btn" :class="{ active: tab === 'spending' }" @click="tab = 'spending'; loadSpending()">
-        Meus Gastos
+        Gastos
+      </button>
+      <button type="button" class="tab-btn" :class="{ active: tab === 'stores' }" @click="tab = 'stores'; loadAllStores()">
+        Locais
       </button>
     </div>
 
@@ -224,7 +227,7 @@
     </template>
 
     <!-- ABA 2: MEUS GASTOS -->
-    <template v-else>
+    <template v-else-if="tab === 'spending'">
       <div v-if="!spending" class="cs-card empty-txt mt-14">Carregando estatísticas de gastos...</div>
       <template v-else>
         <div class="two-kpis mt-14">
@@ -289,13 +292,110 @@
         </section>
       </template>
     </template>
+
+    <!-- ABA 3: ESTABELECIMENTOS (EDITAR NOME, TIPO, CIDADE OU EXCLUIR) -->
+    <template v-else>
+      <div class="stores-mgmt-head mt-12">
+        <div class="search-wrap flex-1">
+          <Search :size="17" class="search-ico" />
+          <input v-model="storeSearch" class="field-input with-ico" placeholder="Buscar mercado, farmácia..." />
+        </div>
+        <button type="button" class="btn-primary btn-sm" @click="openNewStoreModal">
+          <Plus :size="16" /> Novo
+        </button>
+      </div>
+
+      <div v-if="filteredManagedStores.length === 0" class="cs-card empty-txt mt-14">
+        Nenhum estabelecimento cadastrado encontrado.
+      </div>
+
+      <div v-else class="stores-mgmt-list mt-14">
+        <article v-for="st in filteredManagedStores" :key="st.id" class="cs-card store-mgmt-card">
+          <div class="min-w-0">
+            <strong>{{ st.name }}</strong>
+            <span class="store-meta">
+              {{ storeTypeLabel(st.type) }}
+              <template v-if="st.neighborhood"> · {{ st.neighborhood }}</template>
+              <template v-if="st.city"> · {{ st.city }}{{ st.state ? `-${st.state}` : '' }}</template>
+            </span>
+          </div>
+          <div class="store-mgmt-actions">
+            <button type="button" class="icon-act-btn" title="Editar estabelecimento" @click="openEditStoreModal(st)">
+              <Pencil :size="16" />
+            </button>
+            <button type="button" class="icon-act-btn danger" title="Excluir estabelecimento" @click="deleteStore(st)">
+              <Trash2 :size="16" />
+            </button>
+          </div>
+        </article>
+      </div>
+
+      <!-- Modal Criar / Editar Estabelecimento -->
+      <div v-if="showStoreModal" class="sheet-backdrop" @click.self="showStoreModal = false">
+        <div class="sheet-panel">
+          <div class="sheet-handle" />
+          <div class="modal-head">
+            <h3>{{ editingStoreId ? 'Editar Estabelecimento' : 'Novo Estabelecimento' }}</h3>
+            <button type="button" class="icon-close" @click="showStoreModal = false"><X :size="20" /></button>
+          </div>
+
+          <div class="store-form-stack">
+            <div>
+              <label class="field-label">Nome</label>
+              <input v-model="storeForm.name" class="field-input" placeholder="Ex: Supermercado Molinis, Drogasil..." />
+            </div>
+
+            <div class="two-kpis">
+              <div>
+                <label class="field-label">Tipo</label>
+                <select v-model="storeForm.type" class="field-select">
+                  <option value="mercado">Mercado</option>
+                  <option value="atacarejo">Atacarejo</option>
+                  <option value="farmacia">Farmácia</option>
+                  <option value="hortifruti">Hortifruti</option>
+                  <option value="acougue">Açougue</option>
+                  <option value="padaria">Padaria</option>
+                  <option value="petshop">Petshop</option>
+                  <option value="online">Online</option>
+                  <option value="outro">Outro</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label">Bairro (opcional)</label>
+                <input v-model="storeForm.neighborhood" class="field-input" placeholder="Centro" />
+              </div>
+            </div>
+
+            <div>
+              <label class="field-label">Cidade</label>
+              <select v-model="storeFormCityPreset" class="field-select" @change="onManagedStoreCityChange">
+                <option value="">Selecione a cidade...</option>
+                <option v-for="c in availableCities" :key="c.label" :value="c.label">
+                  {{ c.label }}
+                </option>
+                <option value="__custom__">+ Cadastrar outra cidade...</option>
+              </select>
+            </div>
+
+            <div v-if="storeFormCityPreset === '__custom__'" class="city-uf-edit">
+              <input v-model="storeForm.city" class="field-input" placeholder="Nome da cidade" />
+              <input v-model="storeForm.state" maxlength="2" class="field-input" placeholder="UF" />
+            </div>
+
+            <button type="button" class="btn-primary full-w" :disabled="!storeForm.name.trim() || savingStore" @click="saveManagedStore">
+              {{ savingStore ? 'Salvando...' : (editingStoreId ? 'Salvar Alterações' : 'Criar Estabelecimento') }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { ChevronRight, MapPin, Search } from 'lucide-vue-next'
+import { ChevronRight, MapPin, Pencil, Plus, Search, Trash2, X } from 'lucide-vue-next'
 import CategoryIcon from '@/components/CategoryIcon.vue'
 import { capyStockApi } from '@/api/capystock'
 import { useStockStore } from '@/stores/stock'
@@ -304,6 +404,7 @@ import type {
   AvailableCity,
   CheapestStoresResponse,
   PantryProduct,
+  PantryStore,
   ProductPriceStats,
   SpendingStatsPayload
 } from '@/types/capystock'
@@ -311,13 +412,36 @@ import type {
 const route = useRoute()
 const stockStore = useStockStore()
 
-const tab = ref<'community' | 'spending'>('community')
+const tab = ref<'community' | 'spending' | 'stores'>('community')
 const productQuery = ref('')
 const productMatches = ref<PantryProduct[]>([])
 const selectedStats = ref<ProductPriceStats | null>(null)
 const cheapest = ref<CheapestStoresResponse | null>(null)
 const availableCities = ref<AvailableCity[]>([])
 const spending = ref<SpendingStatsPayload | null>(null)
+
+// Gestão de estabelecimentos
+const managedStores = ref<PantryStore[]>([])
+const storeSearch = ref('')
+const showStoreModal = ref(false)
+const editingStoreId = ref<number | null>(null)
+const savingStore = ref(false)
+const storeFormCityPreset = ref('')
+const storeForm = reactive({
+  name: '',
+  type: 'mercado',
+  neighborhood: '',
+  city: '',
+  state: ''
+})
+
+const filteredManagedStores = computed(() => {
+  const q = storeSearch.value.trim().toLowerCase()
+  if (!q) return managedStores.value
+  return managedStores.value.filter((s) =>
+    `${s.name} ${s.neighborhood || ''} ${s.city || ''} ${s.type}`.toLowerCase().includes(q)
+  )
+})
 
 let searchTimer: number | null = null
 
@@ -412,6 +536,116 @@ async function loadSpending() {
   spending.value = data
 }
 
+function storeTypeLabel(type: string) {
+  const map: Record<string, string> = {
+    mercado: 'Mercado',
+    atacarejo: 'Atacarejo',
+    farmacia: 'Farmácia',
+    hortifruti: 'Hortifruti',
+    acougue: 'Açougue',
+    padaria: 'Padaria',
+    petshop: 'Petshop',
+    online: 'Online',
+    outro: 'Outro'
+  }
+  return map[type] || type
+}
+
+async function loadAllStores() {
+  const [storesList, citiesList] = await Promise.all([
+    stockStore.loadStores(),
+    stockStore.loadCities()
+  ])
+  managedStores.value = storesList
+  availableCities.value = citiesList
+}
+
+function setStoreModalCity(city?: string | null, state?: string | null) {
+  const targetCity = city || ''
+  const match = availableCities.value.find(
+    (c) => c.city.toLowerCase() === targetCity.toLowerCase()
+  )
+  if (match) {
+    storeFormCityPreset.value = match.label
+    storeForm.city = match.city
+    storeForm.state = match.state || ''
+  } else if (targetCity) {
+    storeFormCityPreset.value = '__custom__'
+    storeForm.city = targetCity
+    storeForm.state = state || ''
+  } else {
+    storeFormCityPreset.value = ''
+    storeForm.city = ''
+    storeForm.state = ''
+  }
+}
+
+function openNewStoreModal() {
+  editingStoreId.value = null
+  storeForm.name = ''
+  storeForm.type = 'mercado'
+  storeForm.neighborhood = ''
+  setStoreModalCity(stockStore.household?.city, stockStore.household?.state)
+  showStoreModal.value = true
+}
+
+function openEditStoreModal(st: PantryStore) {
+  editingStoreId.value = st.id
+  storeForm.name = st.name
+  storeForm.type = st.type || 'mercado'
+  storeForm.neighborhood = st.neighborhood || ''
+  setStoreModalCity(st.city, st.state)
+  showStoreModal.value = true
+}
+
+function onManagedStoreCityChange() {
+  if (storeFormCityPreset.value === '__custom__') {
+    storeForm.city = ''
+    storeForm.state = ''
+    return
+  }
+  const match = availableCities.value.find((c) => c.label === storeFormCityPreset.value)
+  if (match) {
+    storeForm.city = match.city
+    storeForm.state = match.state || ''
+  } else {
+    storeForm.city = ''
+    storeForm.state = ''
+  }
+}
+
+async function saveManagedStore() {
+  if (!storeForm.name.trim()) return
+  savingStore.value = true
+  try {
+    const payload = {
+      name: storeForm.name.trim(),
+      type: storeForm.type,
+      neighborhood: storeForm.neighborhood.trim() || null,
+      city: storeForm.city.trim() || null,
+      state: storeForm.state.trim().toUpperCase() || null
+    }
+    if (editingStoreId.value) {
+      await capyStockApi.updateStore(editingStoreId.value, payload)
+      stockStore.showToast('Estabelecimento atualizado!')
+    } else {
+      await capyStockApi.createStore(payload)
+      stockStore.showToast('Estabelecimento criado!')
+    }
+    showStoreModal.value = false
+    await loadAllStores()
+  } finally {
+    savingStore.value = false
+  }
+}
+
+async function deleteStore(st: PantryStore) {
+  if (!confirm(`Excluir o estabelecimento "${st.name}"? O histórico de gastos das compras é mantido.`)) return
+  await capyStockApi.deleteStore(st.id)
+  stockStore.showToast('Estabelecimento removido.')
+  await loadAllStores()
+}
+
 onMounted(async () => {
   if (!stockStore.household) {
     await stockStore.loadDashboard()
@@ -448,6 +682,10 @@ onMounted(async () => {
   padding: 4px;
   border-radius: 16px;
   margin-bottom: 14px;
+}
+
+.tab-bar.three-tabs {
+  grid-template-columns: repeat(3, 1fr);
 }
 
 .tab-btn {
@@ -841,5 +1079,93 @@ onMounted(async () => {
 .empty-txt {
   font-size: 0.86rem;
   color: var(--text-muted);
+}
+
+.stores-mgmt-head {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.flex-1 { flex: 1; min-width: 0; }
+.min-w-0 { min-width: 0; }
+.full-w { width: 100%; }
+
+.btn-sm {
+  padding: 0 14px;
+  font-size: 0.86rem;
+}
+
+.stores-mgmt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.store-mgmt-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.store-mgmt-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.icon-act-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--bg-paper);
+  border: 1px solid var(--color-border);
+  color: var(--color-primary-800);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-act-btn.danger {
+  color: var(--color-danger);
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.modal-head h3 {
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: var(--color-primary-900);
+}
+
+.icon-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.store-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.city-uf-edit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 82px;
+  gap: 8px;
 }
 </style>

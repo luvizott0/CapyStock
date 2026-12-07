@@ -71,9 +71,59 @@
         </div>
       </section>
 
-      <!-- Configurações do item -->
+      <!-- Configurações do item & Produto -->
       <section class="cs-card section-card">
-        <h2>Configurações de Estoque & Alerta</h2>
+        <h2>Editar Produto & Estoque</h2>
+
+        <div class="product-edit-block">
+          <div>
+            <label class="field-label">Nome do produto</label>
+            <input v-model="productForm.name" class="field-input" placeholder="Ex: Café Torrado" />
+          </div>
+
+          <div class="two-col">
+            <div>
+              <label class="field-label">Categoria</label>
+              <select v-model="productForm.category_id" class="field-select">
+                <option v-for="c in stockStore.categories" :key="c.id" :value="c.id">
+                  {{ c.name }}
+                </option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label">Modo de compra</label>
+              <select v-model="productForm.pricing_mode" class="field-select">
+                <option value="unit">Unidade / Embalagem</option>
+                <option value="weight">Por peso (kg)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="three-col-prod">
+            <div>
+              <label class="field-label">Marca padrão</label>
+              <input v-model="productForm.brand" class="field-input" placeholder="Opcional" />
+            </div>
+            <div>
+              <label class="field-label">Tamanho</label>
+              <input v-model.number="productForm.package_size" type="number" step="any" min="0" class="field-input" placeholder="Ex: 500" />
+            </div>
+            <div>
+              <label class="field-label">Unid.</label>
+              <select v-model="productForm.package_unit" class="field-select">
+                <option value="">—</option>
+                <option value="g">g</option>
+                <option value="kg">kg</option>
+                <option value="ml">ml</option>
+                <option value="L">L</option>
+                <option value="un">un</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <hr class="section-divider" />
+
         <div class="two-col">
           <div>
             <label class="field-label">Local</label>
@@ -213,6 +263,15 @@ const saving = ref(false)
 const creatingLocation = ref(false)
 const newLocationName = ref('')
 
+const productForm = reactive({
+  name: '',
+  brand: '',
+  category_id: null as number | null,
+  pricing_mode: 'unit' as 'unit' | 'weight',
+  package_size: null as number | null,
+  package_unit: ''
+})
+
 const editForm = reactive({
   location: 'Despensa',
   stock_unit: 'un',
@@ -228,11 +287,21 @@ async function loadDetail() {
     const id = Number(route.params.id)
     const [{ data }] = await Promise.all([
       capyStockApi.getItemDetail(id),
-      stockStore.loadLocations()
+      stockStore.loadLocations(),
+      stockStore.loadCategories()
     ])
     item.value = data.item
     movements.value = data.movements
     priceStats.value = data.price_stats
+
+    if (data.item.product) {
+      productForm.name = data.item.product.name
+      productForm.brand = data.item.product.brand || ''
+      productForm.category_id = data.item.product.category_id
+      productForm.pricing_mode = data.item.product.pricing_mode || 'unit'
+      productForm.package_size = data.item.product.package_size
+      productForm.package_unit = data.item.product.package_unit || ''
+    }
 
     editForm.location = data.item.location
     editForm.stock_unit = data.item.stock_unit
@@ -276,8 +345,21 @@ async function saveConfig() {
     stockStore.showToast('Finalize a criação ou selecione um local.')
     return
   }
+  if (!productForm.name.trim()) {
+    stockStore.showToast('Informe o nome do produto.')
+    return
+  }
   saving.value = true
   try {
+    await capyStockApi.updateProduct(item.value.product_id, {
+      name: productForm.name.trim(),
+      brand: productForm.brand.trim() || null,
+      category_id: productForm.category_id,
+      pricing_mode: productForm.pricing_mode,
+      package_size: productForm.package_size || null,
+      package_unit: productForm.package_size && productForm.package_unit ? productForm.package_unit : null
+    })
+
     await capyStockApi.updateItem(item.value.id, {
       location: editForm.location,
       stock_unit: editForm.stock_unit,
@@ -286,8 +368,10 @@ async function saveConfig() {
       alert_days_before: editForm.alert_days_before,
       manual_duration_days: editForm.manual_duration_days || null
     })
-    stockStore.showToast('Ajustes salvos!')
+    stockStore.showToast('Produto e ajustes salvos!')
     await loadDetail()
+  } catch (err: any) {
+    stockStore.showToast(err.response?.data?.message || 'Erro ao salvar alterações.')
   } finally {
     saving.value = false
   }
@@ -463,8 +547,26 @@ onMounted(loadDetail)
 
 .two-col {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
+}
+
+.product-edit-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.three-col-prod {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.9fr) 74px;
+  gap: 8px;
+}
+
+.section-divider {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  margin: 14px 0;
 }
 
 .mt-12 {

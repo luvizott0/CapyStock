@@ -124,6 +124,18 @@ export const capyStockApi = {
   }) {
     return apiClient.post<{ product: PantryProduct; existed: boolean; selected_brand?: string | null }>('/capystock/products', data)
   },
+  updateProduct(id: number, data: Partial<{
+    name: string
+    brand: string | null
+    category_id: number | null
+    pricing_mode: 'unit' | 'weight'
+    default_stock_unit: string
+    default_portion_grams: number | null
+    package_size: number | null
+    package_unit: string | null
+  }>) {
+    return apiClient.put<{ product: PantryProduct }>(`/capystock/products/${id}`, data)
+  },
   searchStores(params?: { q?: string; city?: string; type?: string }) {
     return apiClient.get<{ stores: PantryStore[] }>('/capystock/stores', { params })
   },
@@ -135,6 +147,18 @@ export const capyStockApi = {
     state?: string | null
   }) {
     return apiClient.post<{ store: PantryStore; existed: boolean }>('/capystock/stores', data)
+  },
+  updateStore(id: number, data: Partial<{
+    name: string
+    type: string
+    neighborhood: string | null
+    city: string | null
+    state: string | null
+  }>) {
+    return apiClient.put<{ store: PantryStore }>(`/capystock/stores/${id}`, data)
+  },
+  deleteStore(id: number) {
+    return apiClient.delete(`/capystock/stores/${id}`)
   },
 
   // Estoque Doméstico
